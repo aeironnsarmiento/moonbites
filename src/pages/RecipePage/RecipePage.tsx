@@ -50,8 +50,9 @@ export function RecipePage() {
   const [savingRecipeIndex, setSavingRecipeIndex] = useState<number | null>(
     null,
   );
-  // Shown version per parsed recipe index; 0 is the main version.
-  const [activeVersions, setActiveVersions] = useState<Record<number, number>>(
+  // Shown version per "recordId:recipeIndex"; 0 is the main version. Keyed by
+  // record so moving to another recipe doesn't carry a selection over.
+  const [activeVersions, setActiveVersions] = useState<Record<string, number>>(
     {},
   );
   const {
@@ -83,6 +84,16 @@ export function RecipePage() {
     [recipeImport],
   );
 
+  const getActiveVersion = (
+    record: RecipeImportRecord,
+    recipeIndex: number,
+    versionCount: number,
+  ) =>
+    Math.min(
+      activeVersions[`${record.id}:${recipeIndex}`] ?? 0,
+      versionCount - 1,
+    );
+
   const handleSaveOverrides = async (
     recipeIndex: number,
     overrides: RecipeTextOverrides,
@@ -92,7 +103,14 @@ export function RecipePage() {
     try {
       const variantSet =
         recipeImport?.recipe_variants_json?.[String(recipeIndex)];
-      const versionIndex = activeVersions[recipeIndex] ?? 0;
+      const versionIndex =
+        recipeImport && variantSet
+          ? getActiveVersion(
+              recipeImport,
+              recipeIndex,
+              variantSet.variants.length + 1,
+            )
+          : 0;
 
       if (variantSet && versionIndex > 0) {
         // Edits made while a variant is shown belong to that variant.
@@ -167,9 +185,10 @@ export function RecipePage() {
         <Stack spacing={6}>
           {recipeImport.recipes_json.map((recipe, index) => {
             const versions = getRecipeVersions(recipeImport, index);
-            const activeVersion = Math.min(
-              activeVersions[index] ?? 0,
-              versions.length - 1,
+            const activeVersion = getActiveVersion(
+              recipeImport,
+              index,
+              versions.length,
             );
 
             return (
@@ -192,7 +211,7 @@ export function RecipePage() {
                 onSelectVariant={(versionIndex) =>
                   setActiveVersions((current) => ({
                     ...current,
-                    [index]: versionIndex,
+                    [`${recipeImport.id}:${index}`]: versionIndex,
                   }))
                 }
                 isUpdatingTimesCooked={isUpdatingTimesCooked}
