@@ -13,6 +13,9 @@ const AuthCallbackPage = lazy(() =>
 const LoginPage = lazy(() =>
   import("./pages/LoginPage/LoginPage").then((m) => ({ default: m.LoginPage })),
 );
+const McpPage = lazy(() =>
+  import("./pages/McpPage/McpPage").then((m) => ({ default: m.McpPage })),
+);
 const RecipeCreatePage = lazy(() =>
   import("./pages/RecipeCreatePage/RecipeCreatePage").then((m) => ({ default: m.RecipeCreatePage })),
 );
@@ -45,6 +48,14 @@ function App() {
               element={
                 <RequireAdmin>
                   <RecipeCreatePage />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/mcp"
+              element={
+                <RequireAdmin>
+                  <McpPage />
                 </RequireAdmin>
               }
             />

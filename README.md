@@ -311,6 +311,32 @@ content before treating a mismatch as a bug. Closing the client mid-import
 and resubmitting the exact same Reel URL should resume the same job rather
 than starting a second Actor run.
 
+## MCP Server (Claude access)
+
+`backend/moonbites_mcp` is a local stdio [MCP](https://modelcontextprotocol.io)
+server that lets Claude read, analyze, and add to the collection. It imports
+the backend's own repositories and extractors, so URL imports get the same
+dedupe, thumbnail storage, and Gemini normalization as the app. It uses the
+service-role key from `backend/.env`, so run it only on your own machine.
+
+Tools:
+
+- Read: `list_recipes`, `get_recipe`, `list_cuisines`, `export_recipes`
+- Analyze: `collection_stats`, `find_recipes_by_ingredients`
+- Add: `import_recipe_from_url` (supports `dry_run` and pasted `page_text`),
+  `add_recipe` (no source URL). Instagram Reels still import through the app.
+- Update: `set_favorite`, `log_cooked`, `set_servings`, `update_recipe_details`
+
+Install and register with Claude Code:
+
+```bash
+.venv/bin/pip install -r backend/requirements-mcp.txt
+claude mcp add --scope user moonbites -e PYTHONPATH="$PWD" -- "$PWD/.venv/bin/python" -m backend.moonbites_mcp
+```
+
+For Claude Desktop, add the same command, args, and `PYTHONPATH` env to
+`claude_desktop_config.json` under `mcpServers`.
+
 ## Deployment Notes
 
 `vercel.json` defines two Vercel experimental services:
