@@ -22,6 +22,7 @@ import { RecipeDetailEditor } from "./RecipeDetailEditor";
 import { RecipeDetailHeader } from "./RecipeDetailHeader";
 import { RecipeDetailHero } from "./RecipeDetailHero";
 import { RecipeDetailView } from "./RecipeDetailView";
+import { RecipeVariantSwitcher } from "./RecipeVariantSwitcher";
 import type { VisibleIngredientSection } from "./RecipeIngredientsDisplay";
 import { useRecipeEditDraft } from "./hooks/useRecipeEditDraft";
 import "./RecipeDetailCard.scss";
@@ -54,6 +55,11 @@ type RecipeDetailCardProps = {
   ) => Promise<void>;
   showTimesCookedControls?: boolean;
   canEdit?: boolean;
+  // Names of the recipe's versions, main version first. Shown as a switcher
+  // when there are two or more; `overrides` is the active version's layout.
+  variantNames?: string[];
+  activeVariantIndex?: number;
+  onSelectVariant?: (index: number) => void;
 };
 
 function buildVisibleIngredientSections(
@@ -110,6 +116,9 @@ export function RecipeDetailCard({
   onSaveOverrides,
   showTimesCookedControls = false,
   canEdit = true,
+  variantNames = [],
+  activeVariantIndex = 0,
+  onSelectVariant,
 }: RecipeDetailCardProps) {
   const toggleFavorite = useToggleFavorite(recipeImportId);
   const servingsScale = useServingsScale(recipeImportId, servings);
@@ -233,6 +242,15 @@ export function RecipeDetailCard({
             onOpenDeleteDialog={openDeleteDialog}
             canDelete={canEdit && showTimesCookedControls && Boolean(onDelete)}
           />
+
+          {variantNames.length > 1 && onSelectVariant ? (
+            <RecipeVariantSwitcher
+              names={variantNames}
+              activeIndex={activeVariantIndex}
+              isDisabled={editDraft.isEditing || isBusy}
+              onSelect={onSelectVariant}
+            />
+          ) : null}
 
           {editDraft.isEditing ? (
             <RecipeDetailEditor

@@ -7,11 +7,13 @@ import {
   updateRecipeImportMetadata,
   updateRecipeServings,
   updateRecipeImportOverrides,
+  updateRecipeImportVariants,
 } from "../controllers/recipeController";
 import type {
   RecipeImportRecord,
   UpdateRecipeMetadataPayload,
   UpdateRecipeOverridesPayload,
+  UpdateRecipeVariantsPayload,
 } from "../types/recipe";
 import {
   invalidateRecipeQueries,
@@ -73,6 +75,21 @@ export function useRecipeDetail(recipeImportId: string | undefined) {
     },
   });
 
+  const updateVariantsMutation = useMutation({
+    mutationFn: (payload: UpdateRecipeVariantsPayload) => {
+      if (!recipeImportId) {
+        throw new Error("Missing recipe id.");
+      }
+
+      return updateRecipeImportVariants(recipeImportId, payload);
+    },
+    onSuccess: async (record) => {
+      await invalidateRecipeQueries(queryClient, { detailId: record.id });
+    },
+  });
+  const saveEditsError =
+    updateOverridesMutation.error ?? updateVariantsMutation.error;
+
   const updateServingsMutation = useMutation({
     mutationFn: (servings: number) => {
       if (!recipeImportId) {
@@ -107,8 +124,8 @@ export function useRecipeDetail(recipeImportId: string | undefined) {
         ? deleteRecipeMutation.error.message
       : updateTimesCookedMutation.error instanceof Error
         ? updateTimesCookedMutation.error.message
-        : updateOverridesMutation.error instanceof Error
-          ? updateOverridesMutation.error.message
+        : saveEditsError instanceof Error
+          ? saveEditsError.message
           : updateServingsMutation.error instanceof Error
             ? updateServingsMutation.error.message
             : updateMetadataMutation.error instanceof Error
@@ -119,7 +136,7 @@ export function useRecipeDetail(recipeImportId: string | undefined) {
                   ? "Unable to delete recipe."
                 : updateTimesCookedMutation.error
                   ? "Unable to update cooked count."
-                  : updateOverridesMutation.error
+                  : saveEditsError
                     ? "Unable to save recipe edits."
                     : updateServingsMutation.error
                       ? "Unable to update servings."
@@ -133,7 +150,8 @@ export function useRecipeDetail(recipeImportId: string | undefined) {
     isFetching: query.isFetching,
     isDeleting: deleteRecipeMutation.isPending,
     isUpdatingTimesCooked: updateTimesCookedMutation.isPending,
-    isSavingOverrides: updateOverridesMutation.isPending,
+    isSavingOverrides:
+      updateOverridesMutation.isPending || updateVariantsMutation.isPending,
     isSavingServings: updateServingsMutation.isPending,
     isSavingMetadata: updateMetadataMutation.isPending,
     error,
@@ -145,6 +163,9 @@ export function useRecipeDetail(recipeImportId: string | undefined) {
     },
     saveOverrides: async (payload: UpdateRecipeOverridesPayload) => {
       await updateOverridesMutation.mutateAsync(payload);
+    },
+    saveVariants: async (payload: UpdateRecipeVariantsPayload) => {
+      await updateVariantsMutation.mutateAsync(payload);
     },
     saveServings: async (servings: number) => {
       await updateServingsMutation.mutateAsync(servings);

@@ -171,8 +171,9 @@ export function McpPage() {
                 through the paid Apify job queue.
               </ListItem>
               <ListItem>
-                Claude can't delete recipes or edit ingredient and instruction
-                text. Do those on the recipe page.
+                Claude can't delete recipes or edit a recipe's main ingredient
+                and instruction text, only its extra versions. Do those on the
+                recipe page.
               </ListItem>
               <ListItem>
                 If a site blocks the import, copy the recipe text from the page

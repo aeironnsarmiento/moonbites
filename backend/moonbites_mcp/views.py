@@ -26,7 +26,7 @@ def resolve_rows(
     original: list[str], layout: Optional[list[RecipeRowEntry]]
 ) -> list[str]:
     """Apply a saved row layout to parsed rows (mirrors src/utils/recipeOverrides.ts)."""
-    if not layout:
+    if layout is None:
         return list(original)
 
     rows: list[str] = []
@@ -75,7 +75,55 @@ def effective_recipe(record: RecipeImportRecord, index: int) -> dict:
             "ingredients": ingredients_edited,
             "instructions": instructions_edited,
         }
+    variants = recipe_variants(record, index)
+    if variants is not None:
+        # The ingredients/instructions above are the main version, labelled
+        # base_name in the app's version switcher.
+        result["version_name"] = variants["base_name"]
+        result["variants"] = variants["variants"]
     return result
+
+
+def layout_from_texts(
+    texts: list[str], original: list[str]
+) -> list[dict]:
+    """Turn a full list of row texts into a row layout, pointing rows that
+    match a parsed row back at it so they track the source on refetch."""
+    unused = {index: text for index, text in enumerate(original)}
+    layout: list[dict] = []
+    for text in texts:
+        if not text.strip():
+            continue
+        match = next(
+            (index for index, parsed in unused.items() if parsed == text), None
+        )
+        if match is None:
+            layout.append({"source": None, "text": text})
+        else:
+            del unused[match]
+            layout.append({"source": match, "text": None})
+    return layout
+
+
+def recipe_variants(record: RecipeImportRecord, index: int) -> Optional[dict]:
+    """The recipe's alternate versions, resolved to row text, or None."""
+    variant_set = record.recipe_variants_json.get(str(index))
+    if variant_set is None:
+        return None
+    recipe = record.recipes_json[index]
+    return {
+        "base_name": variant_set.base_name,
+        "variants": [
+            {
+                "name": variant.name,
+                "ingredients": resolve_rows(recipe.ingredients, variant.ingredients),
+                "instructions": resolve_rows(
+                    recipe.instructions, variant.instructions
+                ),
+            }
+            for variant in variant_set.variants
+        ],
+    }
 
 
 def source_kind(record: RecipeImportRecord) -> str:

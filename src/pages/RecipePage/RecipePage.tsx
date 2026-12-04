@@ -14,12 +14,33 @@ import { RecipeDetailCard } from "../../components/RecipeDetailCard/RecipeDetail
 import { StatusBanner } from "../../components/StatusBanner/StatusBanner";
 import { useAuth } from "../../hooks/useAuth";
 import { useRecipeDetail } from "../../hooks/useRecipeDetail";
-import type { RecipeTextOverrides } from "../../types/recipe";
+import type {
+  RecipeImportRecord,
+  RecipeTextOverrides,
+} from "../../types/recipe";
 import { resolveRecipeVideo } from "../../utils/videoEmbed";
 import "./RecipePage.scss";
 
 function isManualRecipeUrl(value: string) {
   return value.trim().toLowerCase().startsWith("manual://");
+}
+
+// A parsed recipe's versions, main version first: name and row layout.
+function getRecipeVersions(record: RecipeImportRecord, recipeIndex: number) {
+  const key = String(recipeIndex);
+  const variantSet = record.recipe_variants_json?.[key];
+  const variants = variantSet?.variants ?? [];
+
+  return [
+    {
+      name: variantSet?.base_name ?? "Original",
+      overrides: record.recipe_overrides_json[key],
+    },
+    ...variants.map(({ name, ingredients, instructions }) => ({
+      name,
+      overrides: { ingredients, instructions },
+    })),
+  ];
 }
 
 export function RecipePage() {
@@ -28,6 +49,10 @@ export function RecipePage() {
   const { isAdmin } = useAuth();
   const [savingRecipeIndex, setSavingRecipeIndex] = useState<number | null>(
     null,
+  );
+  // Shown version per parsed recipe index; 0 is the main version.
+  const [activeVersions, setActiveVersions] = useState<Record<number, number>>(
+    {},
   );
   const {
     error,
@@ -42,6 +67,7 @@ export function RecipePage() {
     saveServings,
     saveMetadata,
     saveOverrides,
+    saveVariants,
     updateTimesCooked,
   } = useRecipeDetail(recipeImportId);
 
@@ -64,7 +90,22 @@ export function RecipePage() {
     setSavingRecipeIndex(recipeIndex);
 
     try {
-      await saveOverrides({ recipeIndex, overrides });
+      const variantSet =
+        recipeImport?.recipe_variants_json?.[String(recipeIndex)];
+      const versionIndex = activeVersions[recipeIndex] ?? 0;
+
+      if (variantSet && versionIndex > 0) {
+        // Edits made while a variant is shown belong to that variant.
+        await saveVariants({
+          recipeIndex,
+          baseName: variantSet.base_name,
+          variants: variantSet.variants.map((variant, index) =>
+            index === versionIndex - 1 ? { ...variant, ...overrides } : variant,
+          ),
+        });
+      } else {
+        await saveOverrides({ recipeIndex, overrides });
+      }
     } finally {
       setSavingRecipeIndex(null);
     }
@@ -124,37 +165,53 @@ export function RecipePage() {
 
       {!isLoading && recipeImport ? (
         <Stack spacing={6}>
-          {recipeImport.recipes_json.map((recipe, index) => (
-            <RecipeDetailCard
-              key={`${recipeImport.id}-${index}`}
-              recipeImportId={recipeImport.id}
-              recipe={recipe}
-              recipeIndex={index}
-              recordTitle={recipeImport.page_title}
-              timesCooked={recipeImport.times_cooked}
-              imageUrl={recipeImport.image_url}
-              isFavorite={recipeImport.is_favorite}
-              servings={recipeImport.servings}
-              sourceUrl={recipeImport.submitted_url}
-              fallbackVideoUrl={recipeImport.fallback_video_url}
-              video={index === 0 ? video : null}
-              overrides={recipeImport.recipe_overrides_json[String(index)]}
-              isUpdatingTimesCooked={isUpdatingTimesCooked}
-              isSavingServings={isSavingServings}
-              isSavingMetadata={isSavingMetadata}
-              isSavingOverrides={
-                isSavingOverrides && savingRecipeIndex === index
-              }
-              isDeleting={isDeleting}
-              onAdjustTimesCooked={updateTimesCooked}
-              onDelete={index === 0 ? handleDeleteRecipe : undefined}
-              onSaveServings={saveServings}
-              onSaveMetadata={saveMetadata}
-              onSaveOverrides={handleSaveOverrides}
-              showTimesCookedControls={index === 0}
-              canEdit={isAdmin}
-            />
-          ))}
+          {recipeImport.recipes_json.map((recipe, index) => {
+            const versions = getRecipeVersions(recipeImport, index);
+            const activeVersion = Math.min(
+              activeVersions[index] ?? 0,
+              versions.length - 1,
+            );
+
+            return (
+              <RecipeDetailCard
+                key={`${recipeImport.id}-${index}`}
+                recipeImportId={recipeImport.id}
+                recipe={recipe}
+                recipeIndex={index}
+                recordTitle={recipeImport.page_title}
+                timesCooked={recipeImport.times_cooked}
+                imageUrl={recipeImport.image_url}
+                isFavorite={recipeImport.is_favorite}
+                servings={recipeImport.servings}
+                sourceUrl={recipeImport.submitted_url}
+                fallbackVideoUrl={recipeImport.fallback_video_url}
+                video={index === 0 ? video : null}
+                overrides={versions[activeVersion].overrides}
+                variantNames={versions.map((version) => version.name)}
+                activeVariantIndex={activeVersion}
+                onSelectVariant={(versionIndex) =>
+                  setActiveVersions((current) => ({
+                    ...current,
+                    [index]: versionIndex,
+                  }))
+                }
+                isUpdatingTimesCooked={isUpdatingTimesCooked}
+                isSavingServings={isSavingServings}
+                isSavingMetadata={isSavingMetadata}
+                isSavingOverrides={
+                  isSavingOverrides && savingRecipeIndex === index
+                }
+                isDeleting={isDeleting}
+                onAdjustTimesCooked={updateTimesCooked}
+                onDelete={index === 0 ? handleDeleteRecipe : undefined}
+                onSaveServings={saveServings}
+                onSaveMetadata={saveMetadata}
+                onSaveOverrides={handleSaveOverrides}
+                showTimesCookedControls={index === 0}
+                canEdit={isAdmin}
+              />
+            );
+          })}
         </Stack>
       ) : null}
     </Stack>

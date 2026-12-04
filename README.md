@@ -325,7 +325,7 @@ Tools:
 - Analyze: `collection_stats`, `find_recipes_by_ingredients`
 - Add: `import_recipe_from_url` (supports `dry_run` and pasted `page_text`),
   `add_recipe` (no source URL). Instagram Reels still import through the app.
-- Update: `set_favorite`, `log_cooked`, `set_servings`, `update_recipe_details`
+- Update: `set_favorite`, `log_cooked`, `set_servings`, `update_recipe_details`, `set_recipe_variant` (alternate versions such as Classic vs Cinnamon, shown as a switcher on the recipe page)
 
 Install and register with Claude Code:
 

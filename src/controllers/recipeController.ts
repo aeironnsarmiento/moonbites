@@ -7,6 +7,7 @@ import {
   fetchRecipeImports,
   patchRecipeImportMetadata,
   patchRecipeImportOverrides,
+  putRecipeImportVariants,
   toggleRecipeImportFavorite,
   updateRecipeImportServings,
   updateRecipeImportTimesCooked,
@@ -22,6 +23,7 @@ import type {
   RecipeImportRecord,
   UpdateRecipeMetadataPayload,
   UpdateRecipeOverridesPayload,
+  UpdateRecipeVariantsPayload,
 } from "../types/recipe";
 import { formatDate } from "../utils/formatDate";
 
@@ -147,6 +149,19 @@ export async function updateRecipeImportOverrides(
   payload: UpdateRecipeOverridesPayload,
 ) {
   const record = await patchRecipeImportOverrides(recipeImportId, payload);
+
+  if (!record || !Array.isArray(record.recipes_json)) {
+    throw new Error("Recipes API returned an invalid update response.");
+  }
+
+  return record;
+}
+
+export async function updateRecipeImportVariants(
+  recipeImportId: string,
+  payload: UpdateRecipeVariantsPayload,
+) {
+  const record = await putRecipeImportVariants(recipeImportId, payload);
 
   if (!record || !Array.isArray(record.recipes_json)) {
     throw new Error("Recipes API returned an invalid update response.");
