@@ -27,12 +27,16 @@
   &__diff {
     white-space: pre-wrap;
 
+    // Edited text: a faint tint and dotted underline, so edits are findable
+    // without pulling focus from the recipe. Hover shows the original.
     &--changed {
-      background: var(--chakra-colors-green-100);
+      background: rgba(56, 161, 105, 0.08); // green.500 at 8%
       border-radius: 0.25rem;
-      color: var(--chakra-colors-green-800);
+      color: inherit;
       cursor: help;
       padding: 0 0.15rem;
+      text-decoration: underline dotted rgba(56, 161, 105, 0.45);
+      text-underline-offset: 0.2em;
     }
   }
 
