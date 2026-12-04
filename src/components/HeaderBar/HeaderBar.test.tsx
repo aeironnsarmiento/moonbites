@@ -64,6 +64,7 @@ describe("HeaderBar", () => {
     renderHeader();
 
     expect(screen.queryByRole("link", { name: /create recipe/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /^mcp$/i })).not.toBeInTheDocument();
   });
 
   it("shows create recipe link for admins", () => {
@@ -78,5 +79,6 @@ describe("HeaderBar", () => {
     renderHeader();
 
     expect(screen.getByRole("link", { name: /create recipe/i })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /^mcp$/i })).toHaveAttribute("href", "/mcp");
   });
 });

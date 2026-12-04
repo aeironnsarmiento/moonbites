@@ -1,0 +1,43 @@
+.mcpPage {
+  width: 100%;
+
+  &__steps {
+    margin-inline-start: 1.25rem;
+  }
+
+  &__codeBlock {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding-right: 0.5rem;
+    border-radius: 14px;
+    background: var(--chakra-colors-brand-900);
+    color: var(--chakra-colors-brand-50);
+  }
+
+  &__code {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0.9rem 0 0.9rem 1rem;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    line-height: 1.5;
+    white-space: pre;
+  }
+
+  &__copyButton {
+    flex-shrink: 0;
+    margin-top: 0.6rem;
+    color: var(--chakra-colors-brand-50) !important;
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.12) !important;
+    }
+  }
+
+  &__toolName {
+    font-weight: 700;
+  }
+}

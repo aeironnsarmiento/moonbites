@@ -7,8 +7,9 @@ import { useScrolled } from "../../hooks/useScrolled";
 import "./HeaderBar.scss";
 
 const navItems = [
-  { label: "Recipe List", to: "/recipes", end: true },
-  { label: "Create Recipe", to: "/recipes/create", end: true },
+  { label: "Recipe List", to: "/recipes", end: true, adminOnly: false },
+  { label: "Create Recipe", to: "/recipes/create", end: true, adminOnly: true },
+  { label: "MCP", to: "/mcp", end: true, adminOnly: true },
 ];
 
 const subtleHeaderBackgroundImage =
@@ -19,9 +20,7 @@ const subtleHeaderBackgroundImage =
 export function HeaderBar() {
   const isScrolled = useScrolled();
   const { isAdmin } = useAuth();
-  const visibleNavItems = navItems.filter(
-    (item) => item.to !== "/recipes/create" || isAdmin,
-  );
+  const visibleNavItems = navItems.filter((item) => !item.adminOnly || isAdmin);
 
   return (
     <motion.header
