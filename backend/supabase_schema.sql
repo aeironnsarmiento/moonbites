@@ -71,6 +71,12 @@ alter table public.recipe_imports
 alter table public.recipe_imports
   add column if not exists linked_recipe_url text;
 
+-- Alternate versions of a parsed recipe (e.g. Classic vs Cinnamon), keyed by
+-- recipe index like recipe_overrides_json:
+-- {"0": {"base_name": "Classic", "variants": [{"name", "ingredients", "instructions"}]}}
+alter table public.recipe_imports
+  add column if not exists recipe_variants_json jsonb not null default '{}'::jsonb;
+
 create index if not exists recipe_imports_is_favorite_idx
   on public.recipe_imports (is_favorite) where is_favorite = true;
 
@@ -500,9 +506,35 @@ as $$
   returning *;
 $$;
 
+create or replace function public.set_recipe_variants(
+  p_id uuid,
+  p_recipe_key text,
+  p_variants jsonb
+) returns setof public.recipe_imports
+language sql
+security invoker
+set search_path = public
+as $$
+  update public.recipe_imports
+     set recipe_variants_json =
+       case
+         when p_variants is null or p_variants = '{}'::jsonb
+           then coalesce(recipe_variants_json, '{}'::jsonb) - p_recipe_key
+         else jsonb_set(
+           coalesce(recipe_variants_json, '{}'::jsonb),
+           array[p_recipe_key],
+           p_variants,
+           true
+         )
+       end
+   where id = p_id
+  returning *;
+$$;
+
 grant execute on function public.increment_times_cooked(uuid, int) to authenticated;
 grant execute on function public.toggle_recipe_favorite(uuid) to authenticated;
 grant execute on function public.set_recipe_override(uuid, text, jsonb) to authenticated;
+grant execute on function public.set_recipe_variants(uuid, text, jsonb) to authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Global recipe search: ranked, filtered, paginated search RPC.

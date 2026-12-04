@@ -14,6 +14,7 @@ from ...repositories.recipe_imports import (
     save_manual_recipe,
     toggle_favorite,
     update_recipe_overrides,
+    update_recipe_variants,
     update_image_url,
     update_recipe_metadata,
     update_servings,
@@ -30,6 +31,7 @@ from ...schemas.extract import (
     UpdateImageRequest,
     UpdateRecipeMetadataRequest,
     UpdateRecipeOverridesRequest,
+    UpdateRecipeVariantsRequest,
     UpdateServingsRequest,
     UpdateTimesCookedRequest,
 )
@@ -284,6 +286,35 @@ async def patch_recipe_overrides(
             recipe_import_id,
             payload.recipe_index,
             payload.overrides,
+            access_token=admin.access_token,
+        )
+    except ValueError as error:
+        raise HTTPException(status_code=400, detail=str(error)) from error
+    except RuntimeError as error:
+        _raise_repository_http_error(error)
+
+    if record is None:
+        raise HTTPException(status_code=404, detail="Recipe import not found")
+
+    return record
+
+
+@router.put(
+    "/recipes/{recipe_import_id}/variants", response_model=RecipeImportRecord
+)
+@limiter.limit("30/minute")
+async def put_recipe_variants(
+    request: Request,
+    recipe_import_id: str,
+    payload: UpdateRecipeVariantsRequest,
+    admin: AuthenticatedAdmin = Depends(require_admin_user),
+) -> RecipeImportRecord:
+    try:
+        record = update_recipe_variants(
+            recipe_import_id,
+            payload.recipe_index,
+            payload.base_name,
+            payload.variants,
             access_token=admin.access_token,
         )
     except ValueError as error:

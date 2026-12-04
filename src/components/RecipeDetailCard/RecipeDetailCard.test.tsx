@@ -365,4 +365,32 @@ describe("RecipeDetailCard", () => {
       screen.queryByRole("button", { name: /delete chocolate cake/i }),
     ).not.toBeInTheDocument();
   });
+
+  it("hides the version switcher when there is only one version", () => {
+    renderCard({ variantNames: ["Original"], onSelectVariant: vi.fn() });
+
+    expect(
+      screen.queryByRole("group", { name: "Recipe version" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("switches versions and locks the switcher while editing", () => {
+    const onSelectVariant = vi.fn();
+    renderCard({
+      variantNames: ["Classic", "Cinnamon"],
+      activeVariantIndex: 0,
+      onSelectVariant,
+    });
+
+    const classic = screen.getByRole("button", { name: "Classic" });
+    const cinnamon = screen.getByRole("button", { name: "Cinnamon" });
+    expect(classic).toHaveAttribute("aria-pressed", "true");
+    expect(cinnamon).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(cinnamon);
+    expect(onSelectVariant).toHaveBeenCalledWith(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Edit Chocolate Cake" }));
+    expect(screen.getByRole("button", { name: "Cinnamon" })).toBeDisabled();
+  });
 });

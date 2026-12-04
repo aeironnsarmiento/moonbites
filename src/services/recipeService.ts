@@ -12,6 +12,7 @@ import type {
   RecipeImportRecord,
   UpdateRecipeMetadataPayload,
   UpdateRecipeOverridesPayload,
+  UpdateRecipeVariantsPayload,
 } from "../types/recipe";
 
 export function fetchRecipeImports({
@@ -162,6 +163,26 @@ export function patchRecipeImportMetadata(
         image_url: payload.imageUrl,
         source_url: payload.sourceUrl,
         fallback_video_url: payload.fallbackVideoUrl,
+      }),
+    },
+  );
+}
+
+export function putRecipeImportVariants(
+  recipeImportId: string,
+  payload: UpdateRecipeVariantsPayload,
+): Promise<RecipeImportRecord> {
+  return apiRequest<RecipeImportRecord>(
+    `/api/recipes/${recipeImportId}/variants`,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        recipe_index: payload.recipeIndex,
+        base_name: payload.baseName,
+        variants: payload.variants,
       }),
     },
   );

@@ -27,6 +27,7 @@ from ..app.repositories.recipe_imports import (
     toggle_favorite,
     update_image_url,
     update_recipe_metadata,
+    update_recipe_variants,
     update_servings,
     update_times_cooked,
 )
@@ -36,6 +37,7 @@ from ..app.schemas.extract import (
     ParseStatus,
     RecipeImportRecord,
     RecipeSortOption,
+    RecipeVariant,
     UpdateRecipeMetadataRequest,
 )
 from ..app.services.extractor import (
@@ -62,6 +64,9 @@ edits from the app.
   add_recipe for recipes without a URL. Instagram Reels must be imported in
   the app.
 - Update: set_favorite, log_cooked, set_servings, update_recipe_details.
+- Versions: set_recipe_variant adds, replaces or removes an alternate version
+  of a recipe (e.g. Classic vs Cinnamon) that the app shows as a switcher.
+  get_recipe lists a recipe's versions under "variants".
 Writes go straight to the live collection. Confirm with the user before adding
 or changing recipes unless they explicitly asked for that change.
 """
@@ -387,6 +392,83 @@ async def update_recipe_details(
         else record.fallback_video_url,
     )
     updated = await _run(update_recipe_metadata, recipe_id, metadata)
+    return views.recipe_detail(updated or record, _site_url())
+
+
+@mcp.tool()
+async def set_recipe_variant(
+    recipe_id: str,
+    name: Annotated[
+        str,
+        Field(min_length=1, max_length=40, description='Version label, e.g. "Cinnamon".'),
+    ],
+    ingredients: Annotated[
+        Optional[list[str]],
+        Field(description="Full ingredient list for this version, in order."),
+    ] = None,
+    instructions: Annotated[
+        Optional[list[str]],
+        Field(description="Full step list for this version, in order."),
+    ] = None,
+    base_name: Annotated[
+        Optional[str],
+        Field(
+            min_length=1,
+            max_length=40,
+            description='Label for the main version, e.g. "Classic". Default "Original".',
+        ),
+    ] = None,
+    recipe_index: Annotated[int, Field(ge=0)] = 0,
+    remove: bool = False,
+) -> dict:
+    """Add, replace or remove an alternate version of a recipe, shown in the
+    app as a switcher next to the main version. Omitted lists keep the
+    version's current rows; a new version starts as a copy of the main one."""
+    record = await _require_record(recipe_id)
+    if recipe_index >= len(record.recipes_json):
+        raise ValueError(f"Recipe {recipe_id!r} has no recipe_index {recipe_index}.")
+
+    recipe = record.recipes_json[recipe_index]
+    key = str(recipe_index)
+    current = record.recipe_variants_json.get(key)
+    variants = list(current.variants) if current else []
+    position = next(
+        (
+            i
+            for i, variant in enumerate(variants)
+            if variant.name.casefold() == name.strip().casefold()
+        ),
+        None,
+    )
+
+    if remove:
+        if position is None:
+            raise ValueError(f"Recipe {recipe_id!r} has no version named {name!r}.")
+        variants.pop(position)
+    else:
+        main = record.recipe_overrides_json.get(key)
+        previous = variants[position] if position is not None else main
+        variant = RecipeVariant(
+            name=name.strip(),
+            ingredients=views.layout_from_texts(ingredients, recipe.ingredients)
+            if ingredients is not None
+            else (previous.ingredients if previous else None),
+            instructions=views.layout_from_texts(instructions, recipe.instructions)
+            if instructions is not None
+            else (previous.instructions if previous else None),
+        )
+        if position is None:
+            variants.append(variant)
+        else:
+            variants[position] = variant
+
+    updated = await _run(
+        update_recipe_variants,
+        recipe_id,
+        recipe_index,
+        base_name or (current.base_name if current else "Original"),
+        variants,
+    )
     return views.recipe_detail(updated or record, _site_url())
 
 

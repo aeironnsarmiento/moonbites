@@ -32,6 +32,26 @@ export type RecipeTextOverrides = {
 
 export type RecipeOverridesMap = Record<string, RecipeTextOverrides>;
 
+// An alternate version of a parsed recipe, e.g. "Cinnamon". Its layouts are
+// relative to the parsed rows, like the main overrides.
+export type RecipeVariant = RecipeTextOverrides & {
+  name: string;
+};
+
+// base_name labels the main version (parsed rows plus overrides).
+export type RecipeVariantSet = {
+  base_name: string;
+  variants: RecipeVariant[];
+};
+
+export type RecipeVariantsMap = Record<string, RecipeVariantSet>;
+
+export type UpdateRecipeVariantsPayload = {
+  recipeIndex: number;
+  baseName: string;
+  variants: RecipeVariant[];
+};
+
 export type UpdateRecipeOverridesPayload = {
   recipeIndex: number;
   overrides: RecipeTextOverrides;
@@ -53,6 +73,7 @@ export type RecipeImportRecord = {
   times_cooked: number;
   recipes_json: NormalizedRecipe[];
   recipe_overrides_json: RecipeOverridesMap;
+  recipe_variants_json?: RecipeVariantsMap;
   image_url: string | null;
   is_favorite: boolean;
   servings: number | null;

@@ -70,6 +70,33 @@ class UpdateRecipeOverridesRequest(BaseModel):
     overrides: RecipeTextOverrides
 
 
+MAX_RECIPE_VARIANTS = 8
+
+
+class RecipeVariant(RecipeTextOverrides):
+    """An alternate version of a parsed recipe (e.g. "Cinnamon"). Its row
+    layouts are relative to the parsed rows, like the main overrides, and
+    None shows that section as parsed."""
+
+    name: str = Field(..., min_length=1, max_length=40)
+
+
+class RecipeVariantSet(BaseModel):
+    """The variants of one parsed recipe. `base_name` labels the main version
+    (parsed rows plus recipe_overrides_json) in the switcher."""
+
+    base_name: str = Field(default="Original", min_length=1, max_length=40)
+    variants: list[RecipeVariant] = Field(default_factory=list)
+
+
+class UpdateRecipeVariantsRequest(BaseModel):
+    recipe_index: int = Field(..., ge=0)
+    base_name: str = Field(default="Original", min_length=1, max_length=40)
+    variants: list[RecipeVariant] = Field(
+        default_factory=list, max_length=MAX_RECIPE_VARIANTS
+    )
+
+
 class UpdateServingsRequest(BaseModel):
     servings: int = Field(..., ge=1)
 
@@ -201,6 +228,7 @@ class RecipeImportRecord(BaseModel):
     times_cooked: int = 0
     recipes_json: list[NormalizedRecipe]
     recipe_overrides_json: dict[str, RecipeTextOverrides] = Field(default_factory=dict)
+    recipe_variants_json: dict[str, RecipeVariantSet] = Field(default_factory=dict)
     image_url: Optional[str] = None
     is_favorite: bool = False
     servings: Optional[int] = None

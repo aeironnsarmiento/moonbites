@@ -102,6 +102,12 @@ export const MCP_TOOL_GROUPS: McpToolGroup[] = [
         summary: "Change title, yield, image, or fallback video.",
         example: "Rename the tomato egg recipe to Cà Chua Trứng.",
       },
+      {
+        name: "set_recipe_variant",
+        summary:
+          "Add, change, or remove a version of a recipe that the page lets you switch to.",
+        example: "Make a Cinnamon version of the banana bread next to Classic.",
+      },
     ],
   },
 ];

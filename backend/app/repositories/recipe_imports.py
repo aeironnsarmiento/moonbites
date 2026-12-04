@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from typing import NoReturn, Optional
 from uuid import uuid4
 
+from pydantic import BaseModel
+
 from ..clients.supabase_client import (
     get_supabase_client,
     get_supabase_public_client,
@@ -11,6 +13,7 @@ from ..clients.supabase_client import (
 from ..core.config import get_settings
 from ..schemas.extract import (
     DUPLICATE_SAVE_MESSAGE,
+    MAX_RECIPE_VARIANTS,
     SAVE_SUCCESS_MESSAGE,
     CuisineFacet,
     CuisineFacetsResponse,
@@ -22,6 +25,7 @@ from ..schemas.extract import (
     RecipeSortOption,
     UpdateRecipeMetadataRequest,
     RecipeTextOverrides,
+    RecipeVariant,
 )
 from ..services.cuisine_catalog import (
     CANONICAL_CUISINES,
@@ -47,7 +51,7 @@ from ..services.tiktok.extractor import is_tiktok_url
 from ..utils.yield_parser import parse_yield
 
 
-RECIPE_IMPORT_SELECT = "id, submitted_url, final_url, page_title, times_cooked, recipes_json, recipe_overrides_json, image_url, is_favorite, servings, fallback_video_url, linked_recipe_url, created_at"
+RECIPE_IMPORT_SELECT = "id, submitted_url, final_url, page_title, times_cooked, recipes_json, recipe_overrides_json, recipe_variants_json, image_url, is_favorite, servings, fallback_video_url, linked_recipe_url, created_at"
 logger = logging.getLogger(__name__)
 
 
@@ -189,6 +193,72 @@ def _sanitize_recipe_overrides(
     return sanitized_overrides
 
 
+def _clean_variant_name(value: object) -> str:
+    return " ".join(str(value or "").split())[:40]
+
+
+def _normalize_variant_set(
+    variant_set: object, recipe: NormalizedRecipe
+) -> Optional[dict]:
+    """Return a clean variant set, or None when it has no usable variants.
+    A variant whose sections are both None is kept: it shows the parsed rows,
+    which still differ from the main version when that has overrides."""
+    if isinstance(variant_set, BaseModel):
+        variant_set = variant_set.model_dump()
+    if not isinstance(variant_set, dict):
+        return None
+
+    base_name = _clean_variant_name(variant_set.get("base_name")) or "Original"
+    seen_names = {base_name.casefold()}
+    variants: list[dict] = []
+    for variant in variant_set.get("variants") or []:
+        if isinstance(variant, BaseModel):
+            variant = variant.model_dump()
+        if not isinstance(variant, dict):
+            continue
+        name = _clean_variant_name(variant.get("name"))
+        if not name or name.casefold() in seen_names:
+            continue
+        seen_names.add(name.casefold())
+        variants.append(
+            {
+                "name": name,
+                "ingredients": _normalize_row_layout(
+                    variant.get("ingredients"), recipe.ingredients
+                ),
+                "instructions": _normalize_row_layout(
+                    variant.get("instructions"), recipe.instructions
+                ),
+            }
+        )
+        if len(variants) >= MAX_RECIPE_VARIANTS:
+            break
+
+    if not variants:
+        return None
+    return {"base_name": base_name, "variants": variants}
+
+
+def _sanitize_recipe_variants(
+    variants: object, recipes: list[NormalizedRecipe]
+) -> dict[str, dict]:
+    if not isinstance(variants, dict):
+        return {}
+
+    sanitized: dict[str, dict] = {}
+    for recipe_index, variant_set in variants.items():
+        try:
+            index = int(str(recipe_index))
+        except (TypeError, ValueError):
+            continue
+        if not 0 <= index < len(recipes):
+            continue
+        normalized = _normalize_variant_set(variant_set, recipes[index])
+        if normalized is not None:
+            sanitized[str(index)] = normalized
+    return sanitized
+
+
 def _sanitize_record(record: dict) -> RecipeImportRecord:
     recipes = [
         NormalizedRecipe.model_validate(item)
@@ -205,6 +275,10 @@ def _sanitize_record(record: dict) -> RecipeImportRecord:
         "recipes_json": [recipe.model_dump() for recipe in unique_recipes],
         "recipe_overrides_json": _sanitize_recipe_overrides(
             record.get("recipe_overrides_json") or {},
+            unique_recipes,
+        ),
+        "recipe_variants_json": _sanitize_recipe_variants(
+            record.get("recipe_variants_json") or {},
             unique_recipes,
         ),
     }
@@ -1232,6 +1306,46 @@ def _reconcile_recipe_overrides(
     return reconciled
 
 
+def _reconcile_recipe_variants(
+    variants: dict,
+    old_recipes: list[NormalizedRecipe],
+    new_recipes: list[NormalizedRecipe],
+) -> dict[str, dict]:
+    reconciled: dict[str, dict] = {}
+
+    for recipe_index, variant_set in variants.items():
+        index = int(recipe_index)
+        if index >= len(new_recipes) or index >= len(old_recipes):
+            continue
+
+        old_recipe = old_recipes[index]
+        new_recipe = new_recipes[index]
+        dumped = variant_set.model_dump()
+        reconciled_variants = [
+            {
+                "name": variant["name"],
+                "ingredients": _reconcile_row_layout(
+                    variant["ingredients"],
+                    new_recipe.ingredients,
+                    old_row_count=len(old_recipe.ingredients),
+                ),
+                "instructions": _reconcile_row_layout(
+                    variant["instructions"],
+                    new_recipe.instructions,
+                    old_row_count=len(old_recipe.instructions),
+                ),
+            }
+            for variant in dumped["variants"]
+        ]
+        if reconciled_variants:
+            reconciled[recipe_index] = {
+                "base_name": dumped["base_name"],
+                "variants": reconciled_variants,
+            }
+
+    return reconciled
+
+
 def _build_refetched_recipe_update_payload(
     existing_record: RecipeImportRecord,
     *,
@@ -1254,6 +1368,11 @@ def _build_refetched_recipe_update_payload(
         "recipes_json": [recipe.model_dump() for recipe in unique_recipes],
         "recipe_overrides_json": _reconcile_recipe_overrides(
             existing_record.recipe_overrides_json,
+            existing_record.recipes_json,
+            unique_recipes,
+        ),
+        "recipe_variants_json": _reconcile_recipe_variants(
+            existing_record.recipe_variants_json,
             existing_record.recipes_json,
             unique_recipes,
         ),
@@ -1341,6 +1460,55 @@ def update_recipe_overrides(
             "p_id": recipe_import_id,
             "p_recipe_key": str(recipe_index),
             "p_override": rpc_override,
+        },
+        recipe_import_id,
+    )
+
+
+def update_recipe_variants(
+    recipe_import_id: str,
+    recipe_index: int,
+    base_name: str,
+    variants: list[RecipeVariant],
+    access_token: Optional[str] = None,
+) -> Optional[RecipeImportRecord]:
+    """Replace the variants of one parsed recipe. An empty list removes them."""
+    settings = get_settings()
+    client = _get_write_client(settings, access_token)
+    if client is None:
+        raise RuntimeError(
+            "Supabase is not configured yet. Add backend env vars to enable updating saved recipes."
+        )
+
+    existing_record = get_recipe_import(recipe_import_id)
+    if existing_record is None:
+        return None
+
+    if recipe_index >= len(existing_record.recipes_json):
+        raise ValueError("recipe_index is out of range")
+
+    clean_base = _clean_variant_name(base_name) or "Original"
+    names = [clean_base.casefold()]
+    for variant in variants:
+        name = _clean_variant_name(variant.name)
+        if not name:
+            raise ValueError("Variant names cannot be blank")
+        if name.casefold() in names:
+            raise ValueError(f"Variant name '{name}' is used more than once")
+        names.append(name.casefold())
+
+    variant_set = _normalize_variant_set(
+        {"base_name": clean_base, "variants": variants},
+        existing_record.recipes_json[recipe_index],
+    )
+
+    return _rpc_or_resolve(
+        client,
+        "set_recipe_variants",
+        {
+            "p_id": recipe_import_id,
+            "p_recipe_key": str(recipe_index),
+            "p_variants": variant_set or {},
         },
         recipe_import_id,
     )

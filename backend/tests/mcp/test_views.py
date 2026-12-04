@@ -110,3 +110,47 @@ def test_collection_stats_counts():
     assert [r["id"] for r in stats["never_cooked_favorites"]] == ["b"]
     assert stats["sources"] == {"blog.example": 1, "youtube": 1}
     assert stats["cuisines"] == {"Italian": 2}
+
+
+def test_layout_from_texts_points_matching_rows_at_the_source():
+    layout = views.layout_from_texts(
+        ["1 lemon", "3 chicken thighs", "", "2 eggs"],
+        ["2 chicken breasts", "1 lemon", "2 eggs"],
+    )
+
+    assert layout == [
+        {"source": 1, "text": None},
+        {"source": None, "text": "3 chicken thighs"},
+        {"source": 2, "text": None},
+    ]
+
+
+def test_effective_recipe_lists_variants():
+    record = make_record(
+        recipe_variants_json={
+            "0": {
+                "base_name": "Classic",
+                "variants": [
+                    {
+                        "name": "Spicy",
+                        "ingredients": [
+                            {"source": 0, "text": None},
+                            {"source": None, "text": "1 tsp chili flakes"},
+                        ],
+                        "instructions": None,
+                    }
+                ],
+            }
+        }
+    )
+
+    recipe = views.effective_recipe(record, 0)
+
+    assert recipe["version_name"] == "Classic"
+    assert recipe["variants"] == [
+        {
+            "name": "Spicy",
+            "ingredients": ["2 chicken breasts", "1 tsp chili flakes"],
+            "instructions": ["Season.", "Bake."],
+        }
+    ]
