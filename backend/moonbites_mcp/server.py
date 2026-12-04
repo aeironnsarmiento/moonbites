@@ -356,9 +356,9 @@ async def log_cooked(
 @mcp.tool()
 async def set_servings(recipe_id: str, servings: Annotated[int, Field(ge=1)]) -> dict:
     """Set the default servings the app scales ingredients to."""
-    await _require_record(recipe_id)
-    record = await _run(update_servings, recipe_id, servings)
-    return views.recipe_summary(record, _site_url())
+    record = await _require_record(recipe_id)
+    updated = await _run(update_servings, recipe_id, servings)
+    return views.recipe_summary(updated or record, _site_url())
 
 
 @mcp.tool()
