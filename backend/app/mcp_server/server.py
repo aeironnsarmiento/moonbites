@@ -1,23 +1,31 @@
 """Moonbites MCP server.
 
-A local stdio MCP server over the Moonbites recipe collection. It imports the
-backend's own repositories and extractors, so reads, URL imports, dedupe,
-thumbnail storage and Gemini normalization behave exactly like the app. Writes
-use the service-role key from ``backend/.env``; run it only on a trusted machine.
+Tools over the Moonbites recipe collection. They use the backend's own
+repositories and extractors, so reads, URL imports, dedupe, thumbnail storage
+and Gemini normalization behave exactly like the app.
 
-Run from the repo root:  .venv/bin/python -m backend.moonbites_mcp
+Served two ways:
+- Hosted at /api/mcp (see ``api/routes/mcp.py``). Every request carries an
+  admin's access token, and writes run as that admin under row-level security.
+- Locally over stdio: ``.venv/bin/python -m backend.moonbites_mcp`` from the
+  repo root. There is no token, so writes use the service-role key from
+  ``backend/.env``; run it only on a trusted machine.
 """
 
 from __future__ import annotations
 
+import logging
+from contextvars import ContextVar
 from typing import Annotated, Literal, Optional
 
 import anyio
 from mcp.server.fastmcp import FastMCP
+from mcp.server.streamable_http_manager import StreamableHTTPSessionManager
 from pydantic import Field
+from starlette.types import Receive, Scope, Send
 
-from ..app.core.config import get_settings
-from ..app.repositories.recipe_imports import (
+from ..core.config import get_settings
+from ..repositories.recipe_imports import (
     get_recipe_import,
     iter_recipe_import_records_for_refresh,
     list_cuisine_facets,
@@ -31,7 +39,7 @@ from ..app.repositories.recipe_imports import (
     update_servings,
     update_times_cooked,
 )
-from ..app.schemas.extract import (
+from ..schemas.extract import (
     IngredientSection,
     NormalizedRecipe,
     ParseStatus,
@@ -40,12 +48,12 @@ from ..app.schemas.extract import (
     RecipeVariant,
     UpdateRecipeMetadataRequest,
 )
-from ..app.services.extractor import (
+from ..services.extractor import (
     extract_recipes_from_pasted_text,
     extract_recipes_from_url,
     is_social_video_url,
 )
-from ..app.services.instagram.urls import is_instagram_url
+from ..services.instagram.urls import is_instagram_url
 from . import views
 
 
@@ -71,7 +79,16 @@ Writes go straight to the live collection. Confirm with the user before adding
 or changing recipes unless they explicitly asked for that change.
 """
 
-mcp = FastMCP("moonbites", instructions=INSTRUCTIONS)
+# FastMCP adds its own handler to the root logger, which would print the app's
+# log lines a second time once the hosted endpoint has loaded this module.
+_root_handlers = logging.getLogger().handlers[:]
+mcp = FastMCP("moonbites", instructions=INSTRUCTIONS, log_level="WARNING")
+logging.getLogger().handlers[:] = _root_handlers
+
+# The calling admin's token while a hosted request runs; None over stdio.
+_access_token: ContextVar[Optional[str]] = ContextVar(
+    "moonbites_mcp_access_token", default=None
+)
 
 
 def _site_url() -> str:
@@ -81,6 +98,11 @@ def _site_url() -> str:
 async def _run(func, *args, **kwargs):
     """Run a blocking Supabase call off the event loop."""
     return await anyio.to_thread.run_sync(lambda: func(*args, **kwargs))
+
+
+async def _write(func, *args, **kwargs):
+    """Run a blocking write as the calling admin."""
+    return await _run(func, *args, access_token=_access_token.get(), **kwargs)
 
 
 async def _require_record(recipe_id: str) -> RecipeImportRecord:
@@ -269,6 +291,7 @@ async def import_recipe_from_url(
         image_url=result.image_url,
         provider_thumbnail_url=result.provider_thumbnail_url,
         linked_recipe_url=result.linked_recipe_url,
+        access_token=_access_token.get(),
     )
     response = {
         "saved": save_result.saved,
@@ -325,9 +348,9 @@ async def add_recipe(
         ingredientSections=ingredient_sections or None,
         instructions=[step.strip() for step in instructions if step.strip()],
     )
-    record = await _run(save_manual_recipe, recipe, title=recipe.name)
+    record = await _write(save_manual_recipe, recipe, title=recipe.name)
     if image_url:
-        record = await _run(update_image_url, record.id, image_url) or record
+        record = await _write(update_image_url, record.id, image_url) or record
     return {"saved": True, **views.recipe_detail(record, _site_url())}
 
 
@@ -341,7 +364,7 @@ async def set_favorite(recipe_id: str, favorite: bool) -> dict:
     """Mark or unmark a recipe as a favorite."""
     record = await _require_record(recipe_id)
     if record.is_favorite != favorite:
-        record = await _run(toggle_favorite, recipe_id) or record
+        record = await _write(toggle_favorite, recipe_id) or record
     return views.recipe_summary(record, _site_url())
 
 
@@ -354,7 +377,7 @@ async def log_cooked(
     record = await _require_record(recipe_id)
     if undo and record.times_cooked <= 0:
         return views.recipe_summary(record, _site_url())
-    updated = await _run(update_times_cooked, recipe_id, -1 if undo else 1)
+    updated = await _write(update_times_cooked, recipe_id, -1 if undo else 1)
     return views.recipe_summary(updated or record, _site_url())
 
 
@@ -362,7 +385,7 @@ async def log_cooked(
 async def set_servings(recipe_id: str, servings: Annotated[int, Field(ge=1)]) -> dict:
     """Set the default servings the app scales ingredients to."""
     record = await _require_record(recipe_id)
-    updated = await _run(update_servings, recipe_id, servings)
+    updated = await _write(update_servings, recipe_id, servings)
     return views.recipe_summary(updated or record, _site_url())
 
 
@@ -391,7 +414,7 @@ async def update_recipe_details(
         if fallback_video_url is not None
         else record.fallback_video_url,
     )
-    updated = await _run(update_recipe_metadata, recipe_id, metadata)
+    updated = await _write(update_recipe_metadata, recipe_id, metadata)
     return views.recipe_detail(updated or record, _site_url())
 
 
@@ -462,7 +485,7 @@ async def set_recipe_variant(
         else:
             variants[position] = variant
 
-    updated = await _run(
+    updated = await _write(
         update_recipe_variants,
         recipe_id,
         recipe_index,
@@ -470,6 +493,25 @@ async def set_recipe_variant(
         variants,
     )
     return views.recipe_detail(updated or record, _site_url())
+
+
+async def handle_http_request(
+    scope: Scope, receive: Receive, send: Send, *, access_token: str
+) -> None:
+    """Answer one MCP request over streamable HTTP. The caller authenticates.
+
+    Stateless with JSON responses, and a manager per request, so any serverless
+    instance can answer and nothing depends on app startup events.
+    """
+    manager = StreamableHTTPSessionManager(
+        app=mcp._mcp_server, json_response=True, stateless=True
+    )
+    token = _access_token.set(access_token)
+    try:
+        async with manager.run():
+            await manager.handle_request(scope, receive, send)
+    finally:
+        _access_token.reset(token)
 
 
 def main() -> None:

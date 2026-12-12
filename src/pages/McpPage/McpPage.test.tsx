@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { chakraTheme } from "../../styles/chakraTheme";
 import { McpPage } from "./McpPage";
-import { MCP_REGISTER_COMMAND, MCP_TOOL_GROUPS } from "./mcpTools";
+import { MCP_SERVER_URL, MCP_TOOL_GROUPS } from "./mcpTools";
 
 function renderPage() {
   render(
@@ -25,14 +25,14 @@ describe("McpPage", () => {
     }
   });
 
-  it("shows the register command with a copy button", () => {
+  it("shows the server address with a copy button", () => {
     renderPage();
 
-    expect(screen.getByLabelText("register command")).toHaveTextContent(
-      MCP_REGISTER_COMMAND,
+    expect(screen.getByLabelText("server address")).toHaveTextContent(
+      MCP_SERVER_URL,
     );
     expect(
-      screen.getByRole("button", { name: "Copy register command" }),
+      screen.getByRole("button", { name: "Copy server address" }),
     ).toBeInTheDocument();
   });
 

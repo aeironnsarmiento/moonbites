@@ -2,9 +2,7 @@ import asyncio
 import re
 from pathlib import Path
 
-import pytest
-
-mcp_server = pytest.importorskip("backend.moonbites_mcp.server")
+from backend.app.mcp_server import server as mcp_server
 
 DOCS_TOOLS_FILE = (
     Path(__file__).resolve().parents[3] / "src" / "pages" / "McpPage" / "mcpTools.ts"

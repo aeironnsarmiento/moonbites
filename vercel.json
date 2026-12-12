@@ -11,6 +11,18 @@
   },
   "rewrites": [
     {
+      "source": "/api/mcp",
+      "destination": "/_/backend/api/mcp"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource",
+      "destination": "/_/backend/.well-known/oauth-protected-resource"
+    },
+    {
+      "source": "/.well-known/oauth-protected-resource/api/mcp",
+      "destination": "/_/backend/.well-known/oauth-protected-resource/api/mcp"
+    },
+    {
       "source": "/recipes/:recipeImportId((?!create$)[^/]+)",
       "destination": "/_/backend/recipe-pages/:recipeImportId"
     }

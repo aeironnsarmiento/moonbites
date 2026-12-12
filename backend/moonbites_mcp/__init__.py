@@ -1,1 +1,1 @@
-"""Local MCP server exposing the Moonbites recipe collection."""
+"""Local (stdio) entry point for the Moonbites MCP server."""

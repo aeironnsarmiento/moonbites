@@ -313,11 +313,13 @@ than starting a second Actor run.
 
 ## MCP Server (Claude access)
 
-`backend/moonbites_mcp` is a local stdio [MCP](https://modelcontextprotocol.io)
-server that lets Claude read, analyze, and add to the collection. It imports
-the backend's own repositories and extractors, so URL imports get the same
-dedupe, thumbnail storage, and Gemini normalization as the app. It uses the
-service-role key from `backend/.env`, so run it only on your own machine.
+An [MCP](https://modelcontextprotocol.io) server lets Claude read, analyze, and
+add to the collection. It lives in `backend/app/mcp_server` and uses the
+backend's own repositories and extractors, so URL imports get the same dedupe,
+thumbnail storage, and Gemini normalization as the app. It runs two ways:
+
+- **Hosted** at `https://<site>/api/mcp`, as part of the Vercel backend.
+- **Local** over stdio, with `python -m backend.moonbites_mcp`.
 
 Tools:
 
@@ -327,10 +329,34 @@ Tools:
   `add_recipe` (no source URL). Instagram Reels still import through the app.
 - Update: `set_favorite`, `log_cooked`, `set_servings`, `update_recipe_details`, `set_recipe_variant` (alternate versions such as Classic vs Cinnamon, shown as a switcher on the recipe page)
 
-Install and register with Claude Code:
+### Hosted
+
+Supabase Auth is the OAuth server. Claude sends the admin to `/oauth/consent` to
+approve access, then calls `/api/mcp` with that admin's access token. Every
+request goes through the same `recipe_admins` check as the app's own write
+routes, and writes run as that admin under row-level security.
+
+One-time setup in the Supabase dashboard:
+
+1. **Authentication > URL Configuration**: the Site URL must be the production
+   site, because the approval page is opened there.
+2. **Authentication > OAuth Server**: turn it on and set the authorization path
+   to `/oauth/consent`. Leave dynamic client registration off, so only clients
+   you add can ask for access.
+3. **Authentication > OAuth Apps**: add a **Public** client named `Claude` with
+   the redirect URI `https://claude.ai/api/mcp/auth_callback`. An app approved
+   here acts with your full admin access, so add only apps you trust.
+
+Then add a custom connector in Claude with the `/api/mcp` address and that
+client ID, and no secret. `PUBLIC_SITE_URL` must match the address you enter.
+
+### Local
+
+The local server has no sign-in. It uses the service-role key from
+`backend/.env`, so run it only on your own machine.
 
 ```bash
-.venv/bin/pip install -r backend/requirements-mcp.txt
+.venv/bin/pip install -r backend/requirements.txt
 claude mcp add --scope user moonbites -e PYTHONPATH="$PWD" -- "$PWD/.venv/bin/python" -m backend.moonbites_mcp
 ```
 

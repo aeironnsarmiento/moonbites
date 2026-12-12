@@ -6,12 +6,15 @@ from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
 from .api.routes import router as extract_router
+from .api.routes.mcp import MCP_PATH
 from .core.config import get_settings
 from .core.logging_config import configure_logging
 from .core.rate_limit import limiter
 
 
 MAX_REQUEST_BYTES = 64 * 1024
+# MCP tools accept pasted page text, which outgrows the app's own limit.
+MAX_MCP_REQUEST_BYTES = 1024 * 1024
 
 
 def create_app() -> FastAPI:
@@ -36,7 +39,12 @@ def create_app() -> FastAPI:
         content_length = request.headers.get("content-length")
         if content_length:
             try:
-                if int(content_length) > MAX_REQUEST_BYTES:
+                limit = (
+                    MAX_MCP_REQUEST_BYTES
+                    if request.url.path == MCP_PATH
+                    else MAX_REQUEST_BYTES
+                )
+                if int(content_length) > limit:
                     return JSONResponse(
                         {"detail": "Payload too large"},
                         status_code=413,
