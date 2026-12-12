@@ -1237,6 +1237,42 @@ def update_recipe_metadata(
     return updated_record
 
 
+def update_recipe_cuisines(
+    recipe_import_id: str,
+    cuisines: list[str],
+    access_token: Optional[str] = None,
+) -> Optional[RecipeImportRecord]:
+    """Replace the cuisine labels of every recipe in an import. An empty list
+    removes them. Nothing else on the record changes."""
+    settings = get_settings()
+    client = _get_write_client(settings, access_token)
+    if client is None:
+        raise RuntimeError(
+            "Supabase is not configured yet. Add backend env vars to enable updating saved recipes."
+        )
+
+    existing_record = get_recipe_import(recipe_import_id)
+    if existing_record is None:
+        return None
+
+    labels: dict[str, str] = {}
+    for cuisine in cuisines:
+        label = " ".join(cuisine.split())
+        if label:
+            labels.setdefault(label.casefold(), label)
+
+    recipes = [
+        recipe.model_copy(update={"recipeCuisine": list(labels.values()) or None})
+        for recipe in existing_record.recipes_json
+    ]
+    return _update_or_resolve(
+        client,
+        settings.supabase_table_name,
+        recipe_import_id,
+        {"recipes_json": [recipe.model_dump() for recipe in recipes]},
+    )
+
+
 def _reconcile_row_layout(
     layout: Optional[RowLayout],
     new_rows: list[str],
