@@ -20,6 +20,7 @@ from ..schemas.extract import (
     HighlightedRecipesResponse,
     NormalizedRecipe,
     PaginatedRecipeImportsResponse,
+    RecipeDetailsPatch,
     RecipeImportRecord,
     RecipeRowEntry,
     RecipeSortOption,
@@ -1237,13 +1238,44 @@ def update_recipe_metadata(
     return updated_record
 
 
-def update_recipe_cuisines(
+def _build_details_patch_payload(
+    existing_record: RecipeImportRecord, patch: RecipeDetailsPatch
+) -> dict:
+    given = patch.model_fields_set
+    payload: dict = {}
+    recipes = list(existing_record.recipes_json)
+
+    if "cuisines" in given:
+        recipes = [
+            recipe.model_copy(update={"recipeCuisine": patch.cuisines or None})
+            for recipe in recipes
+        ]
+    if "title" in given:
+        payload["page_title"] = patch.title
+        if recipes:
+            recipes[0] = recipes[0].model_copy(update={"name": patch.title})
+    if "recipe_yield" in given:
+        payload["servings"] = parse_yield(patch.recipe_yield)
+        if recipes:
+            recipes[0] = recipes[0].model_copy(
+                update={"recipeYield": patch.recipe_yield}
+            )
+    if given & {"cuisines", "title", "recipe_yield"}:
+        payload["recipes_json"] = [recipe.model_dump() for recipe in recipes]
+
+    for field in given & {"image_url", "fallback_video_url"}:
+        payload[field] = getattr(patch, field)
+
+    return payload
+
+
+def update_recipe_details(
     recipe_import_id: str,
-    cuisines: list[str],
+    patch: RecipeDetailsPatch,
     access_token: Optional[str] = None,
 ) -> Optional[RecipeImportRecord]:
-    """Replace the cuisine labels of every recipe in an import. An empty list
-    removes them. Nothing else on the record changes."""
+    """Save only the fields set on the patch. As in the app's edit form, a new
+    title renames the first recipe too and a new yield resets servings."""
     settings = get_settings()
     client = _get_write_client(settings, access_token)
     if client is None:
@@ -1255,22 +1287,25 @@ def update_recipe_cuisines(
     if existing_record is None:
         return None
 
-    labels: dict[str, str] = {}
-    for cuisine in cuisines:
-        label = " ".join(cuisine.split())
-        if label:
-            labels.setdefault(label.casefold(), label)
+    payload = _build_details_patch_payload(existing_record, patch)
+    if not payload:
+        return existing_record
 
-    recipes = [
-        recipe.model_copy(update={"recipeCuisine": list(labels.values()) or None})
-        for recipe in existing_record.recipes_json
-    ]
-    return _update_or_resolve(
-        client,
-        settings.supabase_table_name,
-        recipe_import_id,
-        {"recipes_json": [recipe.model_dump() for recipe in recipes]},
+    stale_storage_path = None
+    if "image_url" in payload and payload["image_url"] != existing_record.image_url:
+        payload["image_storage_path"] = None
+        _, stale_storage_path = _get_managed_image_state(
+            client, settings.supabase_table_name, recipe_import_id
+        )
+
+    updated_record = _update_or_resolve(
+        client, settings.supabase_table_name, recipe_import_id, payload
     )
+    if updated_record is not None and stale_storage_path:
+        _delete_managed_thumbnail_best_effort(
+            stale_storage_path, recipe_import_id=recipe_import_id
+        )
+    return updated_record
 
 
 def _reconcile_row_layout(

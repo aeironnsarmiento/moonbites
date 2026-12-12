@@ -34,8 +34,7 @@ from ..repositories.recipe_imports import (
     save_recipe_import,
     toggle_favorite,
     update_image_url,
-    update_recipe_cuisines,
-    update_recipe_metadata,
+    update_recipe_details as save_recipe_details,
     update_recipe_variants,
     update_servings,
     update_times_cooked,
@@ -44,10 +43,10 @@ from ..schemas.extract import (
     IngredientSection,
     NormalizedRecipe,
     ParseStatus,
+    RecipeDetailsPatch,
     RecipeImportRecord,
     RecipeSortOption,
     RecipeVariant,
-    UpdateRecipeMetadataRequest,
 )
 from ..services.extractor import (
     extract_recipes_from_pasted_text,
@@ -409,30 +408,19 @@ async def update_recipe_details(
     ] = None,
 ) -> dict:
     """Change title, yield, image, fallback video or cuisines. Omitted fields
-    stay as-is."""
+    stay as-is. A new yield also resets servings to match it."""
     record = await _require_record(recipe_id)
-    if cuisines is not None:
-        record = await _write(update_recipe_cuisines, recipe_id, cuisines) or record
-    # The metadata write also re-derives title and servings, so skip it when
-    # only cuisines were given.
-    if all(
-        value is None for value in (title, recipe_yield, image_url, fallback_video_url)
-    ):
-        return views.recipe_detail(record, _site_url())
-
-    first = record.recipes_json[0] if record.recipes_json else None
-    metadata = UpdateRecipeMetadataRequest(
-        title=title or views.record_title(record),
-        recipe_yield=recipe_yield
-        if recipe_yield is not None
-        else (first.recipeYield if first else None),
-        image_url=image_url if image_url is not None else record.image_url,
-        source_url=record.submitted_url,
-        fallback_video_url=fallback_video_url
-        if fallback_video_url is not None
-        else record.fallback_video_url,
+    given = {
+        "title": title,
+        "recipe_yield": recipe_yield,
+        "image_url": image_url,
+        "fallback_video_url": fallback_video_url,
+        "cuisines": cuisines,
+    }
+    patch = RecipeDetailsPatch(
+        **{field: value for field, value in given.items() if value is not None}
     )
-    updated = await _write(update_recipe_metadata, recipe_id, metadata)
+    updated = await _write(save_recipe_details, recipe_id, patch)
     return views.recipe_detail(updated or record, _site_url())
 
 

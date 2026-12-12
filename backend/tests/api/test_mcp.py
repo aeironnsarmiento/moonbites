@@ -125,47 +125,36 @@ def test_writes_run_as_the_calling_admin(client, signed_in):
     assert server._access_token.get() is None
 
 
-def _update_details(client, **arguments) -> dict:
-    response = client.post(
-        "/api/mcp",
-        json=_rpc(
-            "tools/call",
-            {
-                "name": "update_recipe_details",
-                "arguments": {"recipe_id": "r1", **arguments},
-            },
-        ),
-        headers=HEADERS,
-    )
-    return response.json()["result"]
-
-
-def test_cuisine_edit_leaves_title_and_servings_alone(client, signed_in):
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"image_url": "https://cdn.example/new.jpg"},
+        {"cuisines": []},
+        {"title": "Loaf", "recipe_yield": "8"},
+    ],
+)
+def test_detail_edits_pass_on_only_the_given_fields(client, signed_in, arguments):
     with (
         patch.object(server, "get_recipe_import", return_value=_record()),
-        patch.object(
-            server, "update_recipe_cuisines", return_value=_record()
-        ) as cuisines,
-        patch.object(server, "update_recipe_metadata") as metadata,
+        patch.object(server, "save_recipe_details", return_value=_record()) as save,
     ):
-        assert _update_details(client, cuisines=["Filipino"])["isError"] is False
+        response = client.post(
+            "/api/mcp",
+            json=_rpc(
+                "tools/call",
+                {
+                    "name": "update_recipe_details",
+                    "arguments": {"recipe_id": "r1", **arguments},
+                },
+            ),
+            headers=HEADERS,
+        )
 
-    cuisines.assert_called_once_with("r1", ["Filipino"], access_token="admin-token")
-    metadata.assert_not_called()
-
-
-def test_detail_edit_without_cuisines_leaves_them_alone(client, signed_in):
-    with (
-        patch.object(server, "get_recipe_import", return_value=_record()),
-        patch.object(server, "update_recipe_cuisines") as cuisines,
-        patch.object(
-            server, "update_recipe_metadata", return_value=_record()
-        ) as metadata,
-    ):
-        assert _update_details(client, title="Loaf")["isError"] is False
-
-    cuisines.assert_not_called()
-    metadata.assert_called_once()
+    assert response.json()["result"]["isError"] is False
+    recipe_id, details = save.call_args.args
+    assert recipe_id == "r1"
+    assert details.model_dump(exclude_unset=True) == arguments
+    assert save.call_args.kwargs == {"access_token": "admin-token"}
 
 
 def test_event_streams_are_not_offered(client, signed_in):
