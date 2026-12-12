@@ -1,8 +1,8 @@
 from datetime import datetime
 from enum import Enum
-from typing import Any, Optional
+from typing import Annotated, Any, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 
 def _strip_ingredient_markers(value: Any) -> Any:
@@ -105,21 +105,10 @@ class UpdateImageRequest(BaseModel):
     image_url: str = Field(..., min_length=1, max_length=2048)
 
 
-class UpdateRecipeMetadataRequest(BaseModel):
-    title: str = Field(..., min_length=1, max_length=200)
+class _RecipeDetailFields(BaseModel):
     recipe_yield: Optional[str] = Field(default=None, max_length=200)
     image_url: Optional[str] = Field(default=None, max_length=2048)
-    source_url: str = Field(..., min_length=1, max_length=2048)
     fallback_video_url: Optional[str] = Field(default=None, max_length=2048)
-
-    @field_validator("source_url")
-    @classmethod
-    def validate_source_url(cls, value: str) -> str:
-        normalized = value.strip()
-        if _is_manual_recipe_url(normalized):
-            return normalized
-
-        return _validate_http_url(normalized, field_name="source_url")
 
     @field_validator("fallback_video_url")
     @classmethod
@@ -133,11 +122,6 @@ class UpdateRecipeMetadataRequest(BaseModel):
 
         return _validate_http_url(stripped, field_name="fallback_video_url")
 
-    @field_validator("title")
-    @classmethod
-    def normalize_title(cls, value: str) -> str:
-        return value.strip()
-
     @field_validator("recipe_yield", "image_url")
     @classmethod
     def normalize_optional_text(cls, value: Optional[str]) -> Optional[str]:
@@ -146,6 +130,46 @@ class UpdateRecipeMetadataRequest(BaseModel):
 
         stripped = value.strip()
         return stripped or None
+
+
+class UpdateRecipeMetadataRequest(_RecipeDetailFields):
+    """The app's edit form: every field is sent, and all of them are saved."""
+
+    title: str = Field(..., min_length=1, max_length=200)
+    source_url: str = Field(..., min_length=1, max_length=2048)
+
+    @field_validator("source_url")
+    @classmethod
+    def validate_source_url(cls, value: str) -> str:
+        normalized = value.strip()
+        if _is_manual_recipe_url(normalized):
+            return normalized
+
+        return _validate_http_url(normalized, field_name="source_url")
+
+    @field_validator("title")
+    @classmethod
+    def normalize_title(cls, value: str) -> str:
+        return value.strip()
+
+
+class RecipeDetailsPatch(_RecipeDetailFields):
+    """A partial edit: only the fields that were passed in are saved."""
+
+    title: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)
+    ] = ""
+    cuisines: list[str] = []
+
+    @field_validator("cuisines")
+    @classmethod
+    def normalize_cuisines(cls, value: list[str]) -> list[str]:
+        labels: dict[str, str] = {}
+        for cuisine in value:
+            label = " ".join(cuisine.split())
+            if label:
+                labels.setdefault(label.casefold(), label)
+        return list(labels.values())
 
 
 class RecipeSortOption(str, Enum):
