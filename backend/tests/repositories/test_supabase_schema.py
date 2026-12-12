@@ -62,6 +62,16 @@ def test_recipe_imports_generated_cuisines_column_has_no_subquery():
     assert "select " not in match.group(1)
 
 
+def test_stale_cuisine_buckets_are_recomputed_after_the_column_exists():
+    normalized_sql = " ".join(SCHEMA_SQL.split()).casefold()
+
+    backfill = normalized_sql.index(
+        "set recipes_json = recipes_json where cuisines is distinct from "
+        "public.extract_recipe_cuisines(recipes_json)"
+    )
+    assert normalized_sql.index("add column if not exists cuisines") < backfill
+
+
 def test_recipe_imports_has_cuisine_facets_rpc():
     normalized_sql = " ".join(SCHEMA_SQL.split()).casefold()
 

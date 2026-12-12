@@ -6,6 +6,7 @@ from typing import Optional, Union
 OTHER_CUISINE_LABEL = "Other"
 
 
+# Mirrored by recipe_cuisine_bucket() in supabase_schema.sql; change both.
 _CUISINE_ALIASES: dict[str, tuple[str, ...]] = {
     "American": (
         "american",
@@ -44,6 +45,13 @@ _CUISINE_ALIASES: dict[str, tuple[str, ...]] = {
         "ireland",
     ),
     "Chinese": ("chinese", "china", "szechuan", "sichuan", "cantonese"),
+    "Filipino": (
+        "filipino",
+        "filipino recipe",
+        "philippine",
+        "philippines",
+        "pinoy",
+    ),
     "French": ("french", "france"),
     "Greek": ("greek", "greece"),
     "Indian": ("indian", "india"),

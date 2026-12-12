@@ -1,4 +1,8 @@
+import re
+from pathlib import Path
+
 from app.services.cuisine_catalog import (
+    _ALIAS_TO_CANONICAL,
     CANONICAL_CUISINES,
     OTHER_CUISINE_LABEL,
     canonical_cuisine,
@@ -87,3 +91,27 @@ def test_canonical_cuisines_list_is_sorted_and_nonempty():
     assert CANONICAL_CUISINES
     assert CANONICAL_CUISINES == sorted(CANONICAL_CUISINES)
     assert OTHER_CUISINE_LABEL not in CANONICAL_CUISINES
+
+
+def test_canonical_cuisine_maps_filipino_aliases():
+    for alias in ("Filipino", "filipino", "Filipino Recipe", "Philippines", "Pinoy"):
+        assert canonical_cuisine(alias) == "Filipino", alias
+
+
+def test_database_buckets_match_the_python_catalog():
+    schema = (Path(__file__).resolve().parents[2] / "supabase_schema.sql").read_text()
+    start = schema.index("function public.recipe_cuisine_bucket")
+    start = schema.index("then null", start)
+    body = schema[start : schema.index("else 'other'", start)]
+
+    buckets = {
+        alias: label
+        for aliases, label in re.findall(
+            r"when key (?:in|=) ([^=]*?) then '([^']+)'", body
+        )
+        for alias in re.findall(r"'([^']+)'", aliases)
+    }
+
+    assert buckets == {
+        alias: canonical.casefold() for alias, canonical in _ALIAS_TO_CANONICAL.items()
+    }

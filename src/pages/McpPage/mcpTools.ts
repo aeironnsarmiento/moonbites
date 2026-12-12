@@ -99,7 +99,7 @@ export const MCP_TOOL_GROUPS: McpToolGroup[] = [
       },
       {
         name: "update_recipe_details",
-        summary: "Change title, yield, image, or fallback video.",
+        summary: "Change title, yield, image, fallback video, or cuisine.",
         example: "Rename the tomato egg recipe to Cà Chua Trứng.",
       },
       {

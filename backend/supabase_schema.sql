@@ -373,6 +373,13 @@ as $$
       'ireland'
     ) then 'british'
     when key in ('chinese', 'china', 'szechuan', 'sichuan', 'cantonese') then 'chinese'
+    when key in (
+      'filipino',
+      'filipino recipe',
+      'philippine',
+      'philippines',
+      'pinoy'
+    ) then 'filipino'
     when key in ('french', 'france') then 'french'
     when key in ('greek', 'greece') then 'greek'
     when key in ('indian', 'india') then 'indian'
@@ -434,6 +441,12 @@ $$;
 alter table public.recipe_imports
   add column if not exists cuisines text[]
   generated always as (public.extract_recipe_cuisines(recipes_json)) stored;
+
+-- Stored values don't follow changes to the bucket function. Rewriting
+-- recipes_json with itself recomputes the rows whose buckets are out of date.
+update public.recipe_imports
+set recipes_json = recipes_json
+where cuisines is distinct from public.extract_recipe_cuisines(recipes_json);
 
 create index if not exists recipe_imports_cuisines_gin_idx
   on public.recipe_imports using gin (cuisines);
