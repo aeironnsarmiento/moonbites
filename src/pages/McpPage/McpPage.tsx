@@ -16,9 +16,12 @@ import {
 } from "@chakra-ui/react";
 
 import {
+  MCP_CALLBACK_URL,
+  MCP_CONSENT_PATH,
   MCP_DESKTOP_CONFIG,
   MCP_INSTALL_COMMAND,
   MCP_REGISTER_COMMAND,
+  MCP_SERVER_URL,
   MCP_TOOL_GROUPS,
 } from "./mcpTools";
 import "./McpPage.scss";
@@ -65,16 +68,16 @@ export function McpPage() {
             <Heading size="md">How it works</Heading>
             <UnorderedList spacing={2} color="gray.700">
               <ListItem>
-                It runs on your computer from this repo, not on the website,
-                and Claude starts it when a chat needs it.
+                It runs on this website, so it works from Claude on your phone,
+                on the web, and on any computer.
+              </ListItem>
+              <ListItem>
+                You sign in with your Moonbites Google account. Every request is
+                checked against the admin list, so nobody else can use it.
               </ListItem>
               <ListItem>
                 It reuses the backend's own code, so imports dedupe, store
                 thumbnails, and clean up recipes exactly like Create Recipe.
-              </ListItem>
-              <ListItem>
-                It signs in with the service-role key in{" "}
-                <Code>backend/.env</Code>. Only set it up on a machine you trust.
               </ListItem>
               <ListItem>
                 Changes are saved to the live cookbook right away. Claude asks
@@ -86,37 +89,60 @@ export function McpPage() {
       </Card>
 
       <Stack spacing={4}>
-        <Heading size="lg">Set it up</Heading>
+        <Heading size="lg">Connect Claude</Heading>
         <OrderedList spacing={5} className="mcpPage__steps">
           <ListItem>
             <Stack spacing={2}>
               <Text>
-                From the repo root, with <Code>backend/.env</Code> in place,
-                install the MCP package:
+                In Claude on the web, open Settings, then Connectors. Choose Add,
+                then Add custom connector, and paste this address:
               </Text>
-              <CopyBlock label="install command" value={MCP_INSTALL_COMMAND} />
+              <CopyBlock label="server address" value={MCP_SERVER_URL} />
             </Stack>
           </ListItem>
           <ListItem>
+            <Text>
+              Under OAuth client, choose your own OAuth client and paste the
+              client ID from Supabase (see below). Leave the secret blank.
+            </Text>
+          </ListItem>
+          <ListItem>
+            <Text>
+              Connect, sign in with Google if asked, and choose Allow. It then
+              shows up in Claude everywhere you use that account.
+            </Text>
+          </ListItem>
+        </OrderedList>
+      </Stack>
+
+      <Stack spacing={4}>
+        <Heading size="lg">One-time Supabase setup</Heading>
+        <Text color="gray.700" maxW="70ch">
+          Supabase handles the sign-in. Do this once, before connecting Claude
+          the first time.
+        </Text>
+        <OrderedList spacing={5} className="mcpPage__steps">
+          <ListItem>
             <Stack spacing={2}>
-              <Text>Register it with Claude Code for all your projects:</Text>
-              <CopyBlock label="register command" value={MCP_REGISTER_COMMAND} />
+              <Text>
+                In Authentication, then OAuth Server, turn the server on and set
+                the authorization path. Leave dynamic client registration off so
+                other apps can't sign themselves up.
+              </Text>
+              <CopyBlock label="authorization path" value={MCP_CONSENT_PATH} />
             </Stack>
           </ListItem>
           <ListItem>
             <Stack spacing={2}>
               <Text>
-                For the Claude desktop chat app, add this to{" "}
-                <Code>claude_desktop_config.json</Code> with your repo path:
+                In Authentication, then OAuth Apps, add a client named Claude.
+                Choose the Public type and use this redirect URI:
               </Text>
-              <CopyBlock label="Claude Desktop config" value={MCP_DESKTOP_CONFIG} />
+              <CopyBlock label="redirect URI" value={MCP_CALLBACK_URL} />
             </Stack>
           </ListItem>
           <ListItem>
-            <Text>
-              Start a new chat. Claude Code lists the server under{" "}
-              <Code>/mcp</Code> as <Code>moonbites</Code>.
-            </Text>
+            <Text>Copy the client ID it gives you. That's the one Claude needs.</Text>
           </ListItem>
         </OrderedList>
       </Stack>
@@ -183,6 +209,38 @@ export function McpPage() {
           </Stack>
         </CardBody>
       </Card>
+
+      <Stack spacing={4}>
+        <Heading size="lg">Run it on your computer instead</Heading>
+        <Text color="gray.700" maxW="70ch">
+          Useful for trying out code changes. This version skips the sign-in and
+          uses the service-role key in <Code>backend/.env</Code>, so only set it
+          up on a machine you trust.
+        </Text>
+        <OrderedList spacing={5} className="mcpPage__steps">
+          <ListItem>
+            <Stack spacing={2}>
+              <Text>From the repo root, install the backend packages:</Text>
+              <CopyBlock label="install command" value={MCP_INSTALL_COMMAND} />
+            </Stack>
+          </ListItem>
+          <ListItem>
+            <Stack spacing={2}>
+              <Text>Register it with Claude Code for all your projects:</Text>
+              <CopyBlock label="register command" value={MCP_REGISTER_COMMAND} />
+            </Stack>
+          </ListItem>
+          <ListItem>
+            <Stack spacing={2}>
+              <Text>
+                For the Claude desktop chat app, add this to{" "}
+                <Code>claude_desktop_config.json</Code> with your repo path:
+              </Text>
+              <CopyBlock label="Claude Desktop config" value={MCP_DESKTOP_CONFIG} />
+            </Stack>
+          </ListItem>
+        </OrderedList>
+      </Stack>
     </Stack>
   );
 }

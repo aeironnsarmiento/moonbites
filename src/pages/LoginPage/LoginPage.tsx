@@ -9,6 +9,7 @@ import "./LoginPage.scss";
 type LocationState = {
   from?: {
     pathname?: string;
+    search?: string;
   };
 };
 
@@ -18,7 +19,8 @@ export function LoginPage() {
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const state = location.state as LocationState | null;
-  const nextPath = state?.from?.pathname ?? "/";
+  // Keep the query: /oauth/consent can't work without its authorization_id.
+  const nextPath = `${state?.from?.pathname ?? "/"}${state?.from?.search ?? ""}`;
 
   if (!isLoading && isAdmin) {
     return <Navigate to={nextPath} replace />;

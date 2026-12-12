@@ -11,7 +11,7 @@ from collections import Counter
 from typing import Iterable, Literal, Optional
 from urllib.parse import urlsplit
 
-from ..app.schemas.extract import (
+from ..schemas.extract import (
     NormalizedRecipe,
     RecipeImportRecord,
     RecipeRowEntry,

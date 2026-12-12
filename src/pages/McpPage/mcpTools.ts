@@ -1,4 +1,4 @@
-// Mirrors the tools registered in backend/moonbites_mcp/server.py.
+// Mirrors the tools registered in backend/app/mcp_server/server.py.
 // backend/tests/mcp/test_docs_page_sync.py fails if the two drift apart.
 
 export type McpTool = {
@@ -112,8 +112,15 @@ export const MCP_TOOL_GROUPS: McpToolGroup[] = [
   },
 ];
 
+// Must match the `resource` the backend advertises (PUBLIC_SITE_URL + /api/mcp).
+export const MCP_SERVER_URL = "https://moonbites-blue.vercel.app/api/mcp";
+
+export const MCP_CALLBACK_URL = "https://claude.ai/api/mcp/auth_callback";
+
+export const MCP_CONSENT_PATH = "/oauth/consent";
+
 export const MCP_INSTALL_COMMAND =
-  ".venv/bin/pip install -r backend/requirements-mcp.txt";
+  ".venv/bin/pip install -r backend/requirements.txt";
 
 export const MCP_REGISTER_COMMAND =
   'claude mcp add --scope user moonbites -e PYTHONPATH="$PWD" -- "$PWD/.venv/bin/python" -m backend.moonbites_mcp';

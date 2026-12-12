@@ -1,7 +1,7 @@
 from datetime import datetime, timezone
 
 from backend.app.schemas.extract import RecipeImportRecord
-from backend.moonbites_mcp import views
+from backend.app.mcp_server import views
 
 
 SITE = "https://moonbites.example"

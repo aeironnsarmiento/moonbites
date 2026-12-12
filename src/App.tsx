@@ -16,6 +16,9 @@ const LoginPage = lazy(() =>
 const McpPage = lazy(() =>
   import("./pages/McpPage/McpPage").then((m) => ({ default: m.McpPage })),
 );
+const OAuthConsentPage = lazy(() =>
+  import("./pages/OAuthConsentPage/OAuthConsentPage").then((m) => ({ default: m.OAuthConsentPage })),
+);
 const RecipeCreatePage = lazy(() =>
   import("./pages/RecipeCreatePage/RecipeCreatePage").then((m) => ({ default: m.RecipeCreatePage })),
 );
@@ -56,6 +59,14 @@ function App() {
               element={
                 <RequireAdmin>
                   <McpPage />
+                </RequireAdmin>
+              }
+            />
+            <Route
+              path="/oauth/consent"
+              element={
+                <RequireAdmin>
+                  <OAuthConsentPage />
                 </RequireAdmin>
               }
             />
